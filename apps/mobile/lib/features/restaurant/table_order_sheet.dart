@@ -1164,10 +1164,11 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                   if (currentTable.hasNewItems)
                     ShadcnButton(
                       key: const Key('quick_confirm_order_btn'),
-                      text: 'Place Order (${currentTable.newItemsCount})',
+                      text: _isPlacingOrder ? 'Placing...' : 'Place Order (${currentTable.newItemsCount})',
                       leadingIcon: const Icon(Icons.local_fire_department, size: 16),
                       size: ShadcnButtonSize.sm,
-                      onPressed: () => _handleConfirmOrder(currentTable),
+                      isLoading: _isPlacingOrder,
+                      onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
                     )
                   else if (currentTable.status == TableStatus.billed)
                     ShadcnButton(
@@ -1180,10 +1181,11 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                   else
                     ShadcnButton(
                       key: const Key('quick_print_bill_btn'),
-                      text: 'Print Bill',
+                      text: _isPrintingBill ? 'Printing...' : 'Print Bill',
                       leadingIcon: const Icon(Icons.receipt_long, size: 16),
                       size: ShadcnButtonSize.sm,
-                      onPressed: () => _handlePrintBillAndSettle(currentTable),
+                      isLoading: _isPrintingBill,
+                      onPressed: _isPrintingBill ? null : () => _handlePrintBillAndSettle(currentTable),
                     ),
                 ],
               ),
@@ -1591,10 +1593,11 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                     child: currentTable.hasNewItems
                         ? ShadcnButton(
                             key: const Key('confirm_order_btn'),
-                            text: 'Place Order (${currentTable.newItemsCount})',
+                            text: _isPlacingOrder ? 'Placing Order...' : 'Place Order (${currentTable.newItemsCount})',
                             variant: ShadcnButtonVariant.primary,
                             leadingIcon: const Icon(Icons.local_fire_department, size: 16),
-                            onPressed: () => _handleConfirmOrder(currentTable),
+                            isLoading: _isPlacingOrder,
+                            onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
                           )
                         : currentTable.status == TableStatus.billed
                             ? ShadcnButton(
@@ -1608,10 +1611,11 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                               )
                             : ShadcnButton(
                                 key: const Key('settle_table_btn'),
-                                text: 'Print Bill',
+                                text: _isPrintingBill ? 'Printing...' : 'Print Bill',
                                 variant: ShadcnButtonVariant.primary,
                                 leadingIcon: const Icon(Icons.receipt_long, size: 16),
-                                onPressed: currentTable.activeOrderLines.isEmpty
+                                isLoading: _isPrintingBill,
+                                onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
                                     ? null
                                     : () => _handlePrintBillAndSettle(currentTable),
                               ),
@@ -1622,19 +1626,21 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                     child: currentTable.status == TableStatus.billed
                         ? ShadcnButton(
                             key: const Key('reprint_bill_btn'),
-                            text: 'Re-Print Bill',
+                            text: _isPrintingBill ? 'Printing...' : 'Re-Print Bill',
                             variant: ShadcnButtonVariant.outline,
                             leadingIcon: const Icon(Icons.receipt, size: 14),
-                            onPressed: currentTable.activeOrderLines.isEmpty
+                            isLoading: _isPrintingBill,
+                            onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
                                 ? null
                                 : () => _handlePrintBillReceiptOnly(currentTable),
                           )
                         : ShadcnButton(
                             key: const Key('print_kot_btn'),
-                            text: 'KOT Slip',
+                            text: _isPrintingBill ? 'Printing...' : 'KOT Slip',
                             variant: ShadcnButtonVariant.outline,
                             leadingIcon: const Icon(Icons.print, size: 14),
-                            onPressed: currentTable.activeOrderLines.isEmpty
+                            isLoading: _isPrintingBill,
+                            onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
                                 ? null
                                 : () => _handlePrintKotOnly(currentTable),
                           ),

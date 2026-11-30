@@ -508,8 +508,13 @@ export default function PosCheckoutScreen() {
     }
   };
 
+  const isPrintingInvoiceRef = React.useRef(false);
   const handlePrintConfirmedInvoice = () => {
-    if (!confirmedInvoice) return;
+    if (!confirmedInvoice || isPrintingInvoiceRef.current) return;
+    isPrintingInvoiceRef.current = true;
+    setTimeout(() => {
+      isPrintingInvoiceRef.current = false;
+    }, 1500);
     const printWindow = window.open('', '_blank', 'width=420,height=600');
     if (!printWindow) {
       window.print();

@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
     private var activeSocket: BluetoothSocket? = null
     private var connectedAddress: String? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private val btWriteLock = Any()
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -195,8 +196,10 @@ class MainActivity : FlutterActivity() {
 
                     Thread {
                         try {
-                            socket.outputStream.write(bytes)
-                            socket.outputStream.flush()
+                            synchronized(btWriteLock) {
+                                socket.outputStream.write(bytes)
+                                socket.outputStream.flush()
+                            }
                             runOnUiThread { result.success(true) }
                         } catch (e: IOException) {
                             try {

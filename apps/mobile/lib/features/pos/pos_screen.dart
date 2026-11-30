@@ -183,12 +183,14 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
           items: const [],
         );
 
+    bool isSubmittingPrint = false;
+
     showDialog(
       context: context,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            final isPrinting = ref.watch(printerProvider).isPrinting;
+            final isPrinting = isSubmittingPrint || ref.watch(printerProvider).isPrinting;
 
             return AlertDialog(
               backgroundColor: ShadcnColors.surface,
@@ -276,33 +278,40 @@ class _MobilePosScreenState extends ConsumerState<MobilePosScreen> {
                   onPressed: isPrinting
                       ? null
                       : () async {
-                          final messenger = ScaffoldMessenger.of(context);
-                          final navigator = Navigator.of(ctx);
-                          final printRes = await ref.read(printerProvider.notifier).printReceipt(
-                                receiptDoc,
-                                openCashDrawer: result.paymentMethod.toLowerCase() == 'cash',
-                              );
-                          if (!mounted) return;
-                          messenger.hideCurrentSnackBar();
-                          if (printRes.success) {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text('Receipt printed successfully (${printRes.bytesSent} bytes)!'),
-                                backgroundColor: ShadcnColors.success,
-                                duration: const Duration(seconds: 2),
-                              ),
-                            );
-                            navigator.pop();
-                          } else {
-                            messenger.showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Print Error: ${printRes.errorMessage ?? "Printer offline"}\nSale recorded safely in database (Rule 14).',
+                          setDialogState(() => isSubmittingPrint = true);
+                          try {
+                            final messenger = ScaffoldMessenger.of(context);
+                            final navigator = Navigator.of(ctx);
+                            final printRes = await ref.read(printerProvider.notifier).printReceipt(
+                                  receiptDoc,
+                                  openCashDrawer: result.paymentMethod.toLowerCase() == 'cash',
+                                );
+                            if (!mounted) return;
+                            messenger.hideCurrentSnackBar();
+                            if (printRes.success) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text('Receipt printed successfully (${printRes.bytesSent} bytes)!'),
+                                  backgroundColor: ShadcnColors.success,
+                                  duration: const Duration(seconds: 2),
                                 ),
-                                backgroundColor: ShadcnColors.destructive,
-                                duration: const Duration(seconds: 3),
-                              ),
-                            );
+                              );
+                              navigator.pop();
+                            } else {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Print Error: ${printRes.errorMessage ?? "Printer offline"}\nSale recorded safely in database (Rule 14).',
+                                  ),
+                                  backgroundColor: ShadcnColors.destructive,
+                                  duration: const Duration(seconds: 3),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (ctx.mounted) {
+                              setDialogState(() => isSubmittingPrint = false);
+                            }
                           }
                         },
                   style: ElevatedButton.styleFrom(

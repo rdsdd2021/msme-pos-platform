@@ -407,15 +407,17 @@ class PrinterService {
 
     final bytes = builder.toBytes();
     final textPreview = builder.toTextPreview();
-    final dedupeKey = '${doc.meta.invoiceNumber}:${bytes.length}:${doc.totals.grandTotalPaisa}';
+    // Dedupe on stable document identity + payload (excluding volatile timestamped invoiceNumber)
+    final stableId = doc.meta.invoiceId ?? doc.meta.invoiceNumber;
+    final dedupeKey = '$stableId:${doc.meta.paymentMethod}:${doc.lines.length}:${doc.totals.grandTotalPaisa}:${bytes.length}';
     final now = DateTime.now();
 
     try {
-      // Prevent accidental double-tap duplicate prints within 2 seconds for non-reprints
-      if (!doc.meta.isReprint &&
-          _lastPrintedKey == dedupeKey &&
+      // Prevent accidental double-tap duplicate prints (3s for normal prints, 1.5s even for reprints)
+      final cooldownMs = doc.meta.isReprint ? 1500 : 3000;
+      if (_lastPrintedKey == dedupeKey &&
           _lastPrintedAt != null &&
-          now.difference(_lastPrintedAt!).inMilliseconds < 2000) {
+          now.difference(_lastPrintedAt!).inMilliseconds < cooldownMs) {
         _status = _transport.isConnected ? PrinterStatus.connected : PrinterStatus.disconnected;
         return _lastPrintResult ??
             PrintResult.ok(

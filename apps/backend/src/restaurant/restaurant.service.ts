@@ -1363,8 +1363,8 @@ export class RestaurantService {
       defaultGstPercent: '5.00',
       serviceChargePercent: '0.00',
       packagingCharge: '0.00',
-      autoPrintKotOnFire: true,
-      autoPrintBillOnSettle: true,
+      autoPrintKotOnFire: false,
+      autoPrintBillOnSettle: false,
       defaultKitchenStation: 'kitchen',
     };
   }

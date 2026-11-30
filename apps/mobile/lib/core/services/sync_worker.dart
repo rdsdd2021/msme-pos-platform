@@ -291,8 +291,11 @@ class SyncWorker {
             ),
           );
 
-          // Ingest lines
+          // Ingest lines (replace existing local lines for invId so client/server UUID differences never duplicate lines)
           final lines = inv['lines'] as List<dynamic>? ?? [];
+          if (lines.isNotEmpty) {
+            await (_db.delete(_db.localInvoiceLines)..where((l) => l.invoiceId.equals(invId))).go();
+          }
           for (final line in lines) {
             final lineMap = Map<String, dynamic>.from(line as Map);
             final lineId = lineMap['id'] as String? ?? '';
@@ -319,8 +322,11 @@ class SyncWorker {
             );
           }
 
-          // Ingest payments
+          // Ingest payments (replace existing local payments for invId to prevent duplicate payment rows)
           final payments = inv['payments'] as List<dynamic>? ?? [];
+          if (payments.isNotEmpty) {
+            await (_db.delete(_db.localPayments)..where((p) => p.invoiceId.equals(invId))).go();
+          }
           for (final pmt in payments) {
             final pmtMap = Map<String, dynamic>.from(pmt as Map);
             final pmtId = pmtMap['id'] as String? ?? '';

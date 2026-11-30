@@ -275,8 +275,8 @@ class RestaurantState {
     this.isGstEnabled = true,
     this.hasDiningTables = true,
     this.defaultGstPercent = 5.0,
-    this.autoPrintKotOnFire = true,
-    this.autoPrintBillOnSettle = true,
+    this.autoPrintKotOnFire = false,
+    this.autoPrintBillOnSettle = false,
     this.storeName = '',
     this.storeTagline = '',
     this.storePhone = '',
@@ -616,8 +616,8 @@ class RestaurantNotifier extends StateNotifier<RestaurantState> {
         final hasTables = res['hasDiningTables'] as bool? ?? true;
         final percentStr = res['defaultGstPercent'] as String? ?? (enableGst ? '5.00' : '0.00');
         final rate = double.tryParse(percentStr) ?? (enableGst ? 5.0 : 0.0);
-        final autoPrintKot = res['autoPrintKotOnFire'] as bool? ?? true;
-        final autoPrintBill = res['autoPrintBillOnSettle'] as bool? ?? true;
+        final autoPrintKot = res['autoPrintKotOnFire'] as bool? ?? false;
+        final autoPrintBill = res['autoPrintBillOnSettle'] as bool? ?? false;
         state = state.copyWith(
           isGstEnabled: enableGst,
           hasDiningTables: hasTables,

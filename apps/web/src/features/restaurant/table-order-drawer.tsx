@@ -528,7 +528,9 @@ export function TableOrderDrawer({
         printWindow.print();
         printWindow.close();
       } finally {
-        isPrintingRef.current = false;
+        setTimeout(() => {
+          isPrintingRef.current = false;
+        }, 1500);
       }
     }, 200);
     } catch {
@@ -667,7 +669,9 @@ export function TableOrderDrawer({
         printWindow.print();
         printWindow.close();
       } finally {
-        isPrintingRef.current = false;
+        setTimeout(() => {
+          isPrintingRef.current = false;
+        }, 1500);
       }
     }, 200);
     } catch {
