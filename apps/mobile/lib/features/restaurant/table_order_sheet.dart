@@ -581,6 +581,62 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
     );
   }
 
+  Future<void> _executeSettleOrder(
+    RestaurantTable currentTable, {
+    required String paymentMethod,
+  }) async {
+    final authState = ref.read(authProvider);
+    final tenantId = authState.activeMembership?.tenantId ?? 'tenant-1';
+    final branchId = (authState.activeBranchId != null && authState.activeBranchId!.isNotEmpty && authState.activeBranchId != 'branch-1')
+        ? authState.activeBranchId!
+        : (authState.activeMembership?.branchId ?? 'branch-1');
+    final deviceId = await AppConfig.getDeviceId();
+    final isTakeaway = currentTable.section == 'Takeaway' || (currentTable.tableNumber ?? '').startsWith('TK-');
+
+    final result = await OfflineBillingService.processSale(
+      items: currentTable.activeOrderLines,
+      paymentMethod: paymentMethod,
+      customerName: isTakeaway ? currentTable.name : '${currentTable.name} (Dine-In)',
+      tenantId: tenantId,
+      branchId: branchId,
+      deviceId: deviceId,
+      storeName: authState.storeName,
+      storeAddress: authState.storeAddress,
+      storeGstin: authState.storeGstin,
+    );
+
+    for (final item in currentTable.activeOrderLines) {
+      await ref.read(catalogProvider.notifier).deductStock(item.product.id, item.quantity);
+    }
+
+    try {
+      final restRepo = ref.read(localRestaurantRepoProvider);
+      await restRepo.settleTableAtomic(
+        tableId: currentTable.id,
+        tenantId: tenantId,
+        branchId: branchId,
+        deviceId: deviceId,
+        invoiceId: result.invoiceId,
+      );
+    } catch (err) {
+      debugPrint('[TableOrderSheet] Settle atomic error: $err');
+    }
+
+    ref.read(restaurantProvider.notifier).clearAndVacateTable(currentTable.id, markDirty: !isTakeaway);
+    await ref.read(syncStateProvider.notifier).refreshStatus();
+    ref.read(syncStateProvider.notifier).syncNow();
+
+    if (mounted) {
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Order settled (${paymentMethod.toUpperCase()}) for ${currentTable.name} (${result.invoiceNumber})!'),
+          backgroundColor: ShadcnColors.primary,
+        ),
+      );
+    }
+  }
+
   void _showSettlementModal(RestaurantTable currentTable) {
     String selectedMethod = 'cash';
     bool isSettling = false;
@@ -808,61 +864,8 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                         ? null
                         : () async {
                             setModalState(() => isSettling = true);
-                            final authState = ref.read(authProvider);
-                            final tenantId = authState.activeMembership?.tenantId ?? 'tenant-1';
-                            final branchId = (authState.activeBranchId != null && authState.activeBranchId!.isNotEmpty && authState.activeBranchId != 'branch-1')
-                                ? authState.activeBranchId!
-                                : (authState.activeMembership?.branchId ?? 'branch-1');
-                            final deviceId = await AppConfig.getDeviceId();
-
-                            final result = await OfflineBillingService.processSale(
-                              items: currentTable.activeOrderLines,
-                              paymentMethod: selectedMethod,
-                              customerName: '${currentTable.name} (Dine-In)',
-                              tenantId: tenantId,
-                              branchId: branchId,
-                              deviceId: deviceId,
-                              storeName: authState.storeName,
-                              storeAddress: authState.storeAddress,
-                              storeGstin: authState.storeGstin,
-                            );
-
-                            // Deduct stock for ingredients/items
-                            for (final item in currentTable.activeOrderLines) {
-                              await ref.read(catalogProvider.notifier).deductStock(item.product.id, item.quantity);
-                            }
-
-                            // Atomically settle table in SQLite & queue UPDATE_TABLE_STATUS outbox mutation so server table vacates
-                            try {
-                              final restRepo = ref.read(localRestaurantRepoProvider);
-                              await restRepo.settleTableAtomic(
-                                tableId: currentTable.id,
-                                tenantId: tenantId,
-                                branchId: branchId,
-                                deviceId: deviceId,
-                                invoiceId: result.invoiceId,
-                              );
-                            } catch (err) {
-                              debugPrint('[TableOrderSheet] Settle atomic error: $err');
-                            }
-
-                            // Vacate table and mark dirty for clearing
-                            ref.read(restaurantProvider.notifier).clearAndVacateTable(currentTable.id, markDirty: true);
-
-                            // Refresh outbox & push sync to cloud
-                            await ref.read(syncStateProvider.notifier).refreshStatus();
-                            ref.read(syncStateProvider.notifier).syncNow();
-
-                            if (mounted) {
-                              Navigator.pop(ctx);
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text('Bill settled successfully for ${currentTable.name} (${result.invoiceNumber})!'),
-                                  backgroundColor: ShadcnColors.primary,
-                                ),
-                              );
-                            }
+                            Navigator.pop(ctx);
+                            await _executeSettleOrder(currentTable, paymentMethod: selectedMethod);
                           },
                   ),
                 ],
@@ -1170,22 +1173,13 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                       isLoading: _isPlacingOrder,
                       onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
                     )
-                  else if (currentTable.status == TableStatus.billed)
+                  else
                     ShadcnButton(
                       key: const Key('quick_settle_bill_btn'),
                       text: 'Settle Bill',
                       leadingIcon: const Icon(Icons.check_circle_outline, size: 16),
                       size: ShadcnButtonSize.sm,
                       onPressed: () => _showSettlementModal(currentTable),
-                    )
-                  else
-                    ShadcnButton(
-                      key: const Key('quick_print_bill_btn'),
-                      text: _isPrintingBill ? 'Printing...' : 'Print Bill',
-                      leadingIcon: const Icon(Icons.receipt_long, size: 16),
-                      size: ShadcnButtonSize.sm,
-                      isLoading: _isPrintingBill,
-                      onPressed: _isPrintingBill ? null : () => _handlePrintBillAndSettle(currentTable),
                     ),
                 ],
               ),
@@ -1586,64 +1580,128 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                 ],
               ),
               const SizedBox(height: 10),
+              // 1-Tap Quick Pay Strip (completes order in 1 tap without modal or forced print)
+              if (currentTable.activeOrderLines.isNotEmpty) ...[
+                Builder(builder: (context) {
+                  final totalStr = '₹${(((ref.watch(restaurantProvider).isGstEnabled ? currentTable.runningTotalPaisa : currentTable.subtotalPaisa) / 100)).toStringAsFixed(0)}';
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('one_tap_cash_settle_btn'),
+                          onTap: () => _executeSettleOrder(currentTable, paymentMethod: 'cash'),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+                            decoration: BoxDecoration(
+                              color: ShadcnColors.successLight,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: ShadcnColors.success.withOpacity(0.35)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.bolt, size: 13, color: ShadcnColors.success),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    'Cash $totalStr',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: ShadcnColors.success),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: InkWell(
+                          key: const Key('one_tap_upi_settle_btn'),
+                          onTap: () => _executeSettleOrder(currentTable, paymentMethod: 'upi'),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
+                            decoration: BoxDecoration(
+                              color: ShadcnColors.primary.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: ShadcnColors.primary.withOpacity(0.35)),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.qr_code, size: 13, color: ShadcnColors.primary),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    'UPI $totalStr',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: ShadcnColors.primary),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }),
+                const SizedBox(height: 8),
+              ],
               Row(
                 children: [
                   Expanded(
-                    flex: 6,
+                    flex: 5,
                     child: currentTable.hasNewItems
                         ? ShadcnButton(
                             key: const Key('confirm_order_btn'),
-                            text: _isPlacingOrder ? 'Placing Order...' : 'Place Order (${currentTable.newItemsCount})',
+                            text: _isPlacingOrder ? 'Placing...' : 'Place Order (${currentTable.newItemsCount})',
                             variant: ShadcnButtonVariant.primary,
                             leadingIcon: const Icon(Icons.local_fire_department, size: 16),
                             isLoading: _isPlacingOrder,
                             onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
                           )
-                        : currentTable.status == TableStatus.billed
-                            ? ShadcnButton(
-                                key: const Key('settle_table_btn'),
-                                text: 'Settle Bill',
-                                variant: ShadcnButtonVariant.primary,
-                                leadingIcon: const Icon(Icons.check_circle_outline, size: 16),
-                                onPressed: currentTable.activeOrderLines.isEmpty
-                                    ? null
-                                    : () => _showSettlementModal(currentTable),
-                              )
-                            : ShadcnButton(
-                                key: const Key('settle_table_btn'),
-                                text: _isPrintingBill ? 'Printing...' : 'Print Bill',
-                                variant: ShadcnButtonVariant.primary,
-                                leadingIcon: const Icon(Icons.receipt_long, size: 16),
-                                isLoading: _isPrintingBill,
-                                onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
-                                    ? null
-                                    : () => _handlePrintBillAndSettle(currentTable),
-                              ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: currentTable.status == TableStatus.billed
-                        ? ShadcnButton(
-                            key: const Key('reprint_bill_btn'),
-                            text: _isPrintingBill ? 'Printing...' : 'Re-Print Bill',
-                            variant: ShadcnButtonVariant.outline,
-                            leadingIcon: const Icon(Icons.receipt, size: 14),
-                            isLoading: _isPrintingBill,
-                            onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
-                                ? null
-                                : () => _handlePrintBillReceiptOnly(currentTable),
-                          )
                         : ShadcnButton(
-                            key: const Key('print_kot_btn'),
-                            text: _isPrintingBill ? 'Printing...' : 'KOT Slip',
-                            variant: ShadcnButtonVariant.outline,
-                            leadingIcon: const Icon(Icons.print, size: 14),
-                            isLoading: _isPrintingBill,
-                            onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
+                            key: const Key('settle_table_btn'),
+                            text: 'Settle Bill',
+                            variant: ShadcnButtonVariant.primary,
+                            leadingIcon: const Icon(Icons.check_circle_outline, size: 16),
+                            onPressed: currentTable.activeOrderLines.isEmpty
                                 ? null
-                                : () => _handlePrintKotOnly(currentTable),
+                                : () => _showSettlementModal(currentTable),
                           ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 3,
+                    child: ShadcnButton(
+                      key: const Key('print_bill_btn'),
+                      text: _isPrintingBill ? '...' : 'Bill',
+                      variant: ShadcnButtonVariant.outline,
+                      leadingIcon: const Icon(Icons.receipt_long, size: 14),
+                      isLoading: _isPrintingBill,
+                      onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
+                          ? null
+                          : () => _handlePrintBillAndSettle(currentTable),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    flex: 3,
+                    child: ShadcnButton(
+                      key: const Key('print_kot_btn'),
+                      text: _isPrintingBill ? '...' : 'KOT',
+                      variant: ShadcnButtonVariant.outline,
+                      leadingIcon: const Icon(Icons.print, size: 14),
+                      isLoading: _isPrintingBill,
+                      onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
+                          ? null
+                          : () => _handlePrintKotOnly(currentTable),
+                    ),
                   ),
                 ],
               ),

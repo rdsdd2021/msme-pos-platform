@@ -218,9 +218,12 @@ void main() {
       await tester.tap(find.byKey(const Key('confirm_order_btn')));
       await tester.pumpAndSettle();
 
-      // Now all items are placed -> button changes to Print Bill (settle_table_btn)
+      // Now all items are placed -> direct Settle Bill + optional Bill & 1-Tap Quick Cash/UPI
       expect(find.byKey(const Key('settle_table_btn')), findsOneWidget);
-      expect(find.text('Print Bill'), findsOneWidget);
+      expect(find.text('Settle Bill'), findsOneWidget);
+      expect(find.byKey(const Key('print_bill_btn')), findsOneWidget);
+      expect(find.byKey(const Key('one_tap_cash_settle_btn')), findsOneWidget);
+      expect(find.byKey(const Key('one_tap_upi_settle_btn')), findsOneWidget);
     });
 
     test('Product model supports vertical-aware restaurant culinary attributes', () {
