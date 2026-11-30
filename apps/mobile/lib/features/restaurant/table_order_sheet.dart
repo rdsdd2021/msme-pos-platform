@@ -640,6 +640,7 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
   void _showSettlementModal(RestaurantTable currentTable) {
     String selectedMethod = 'cash';
     bool isSettling = false;
+    bool showAdvanced = false;
     bool isSplit = false;
     int splitCount = currentTable.currentGuestCount > 0 ? currentTable.currentGuestCount : 2;
     final isGstOn = ref.read(restaurantProvider).isGstEnabled;
@@ -663,6 +664,13 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
             final changeDue = (tenderedRupees - totalRupees).clamp(0.0, 99999.0);
             final perPersonFormatted = '₹${(totalRupees / splitCount).toStringAsFixed(2)}';
 
+            Future<void> settleNow(String method) async {
+              if (isSettling) return;
+              setModalState(() => isSettling = true);
+              Navigator.pop(ctx);
+              await _executeSettleOrder(currentTable, paymentMethod: method);
+            }
+
             return Container(
               padding: EdgeInsets.fromLTRB(20, 16, 20, MediaQuery.of(context).viewInsets.bottom + 20),
               decoration: const BoxDecoration(
@@ -676,12 +684,16 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.receipt_long, color: ShadcnColors.primary, size: 22),
-                          const SizedBox(width: 8),
-                          Text('Settle Bill: ${currentTable.name}', style: ShadcnTypography.h3),
-                        ],
+                      Expanded(
+                        child: Row(
+                          children: [
+                            const Icon(Icons.payments_outlined, color: ShadcnColors.primary, size: 22),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text('Pay: ${currentTable.name}', style: ShadcnTypography.h3, overflow: TextOverflow.ellipsis),
+                            ),
+                          ],
+                        ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, size: 20),
@@ -689,7 +701,7 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                       ),
                     ],
                   ),
-                  const Divider(height: 16, color: ShadcnColors.border),
+                  const SizedBox(height: 8),
 
                   // Total Card
                   Container(
@@ -702,178 +714,233 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text('Grand Total Payable', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ShadcnColors.foreground)),
-                            Text('${currentTable.itemCount} items • ${ref.watch(restaurantProvider).isGstEnabled ? "GST Included" : "0% GST Exempt"}', style: ShadcnTypography.caption),
-                          ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Total Payable', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ShadcnColors.foreground)),
+                              Text(
+                                '${currentTable.itemCount} items • ${isGstActive ? "GST Included" : "0% GST"}',
+                                style: ShadcnTypography.caption,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 8),
                         Text(totalFormatted, style: ShadcnTypography.currencyLarge.copyWith(color: ShadcnColors.primary)),
                       ],
                     ),
                   ),
 
-                  const SizedBox(height: 12),
-
-                  // Split Bill Toggle
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: !isSplit ? ShadcnColors.secondary : Colors.transparent,
-                            side: BorderSide(color: !isSplit ? ShadcnColors.primary : ShadcnColors.border),
-                          ),
-                          onPressed: () => setModalState(() => isSplit = false),
-                          child: const Text('Single Payment', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: isSplit ? ShadcnColors.secondary : Colors.transparent,
-                            side: BorderSide(color: isSplit ? ShadcnColors.primary : ShadcnColors.border),
-                          ),
-                          onPressed: () => setModalState(() => isSplit = true),
-                          child: const Text('Split Equal Bill', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  if (isSplit) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: ShadcnColors.background,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: ShadcnColors.border),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.remove_circle_outline, size: 20),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: splitCount > 2 ? () => setModalState(() => splitCount--) : null,
-                              ),
-                              Text('$splitCount Diners', style: ShadcnTypography.bodySemibold),
-                              IconButton(
-                                icon: const Icon(Icons.add_circle_outline, size: 20, color: ShadcnColors.primary),
-                                visualDensity: VisualDensity.compact,
-                                onPressed: splitCount < 20 ? () => setModalState(() => splitCount++) : null,
-                              ),
-                            ],
-                          ),
-                          Text(
-                            '$perPersonFormatted each',
-                            style: ShadcnTypography.bodySemibold.copyWith(color: ShadcnColors.primary),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-
-                  const SizedBox(height: 12),
-                  const Text('Payment Tender:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  const SizedBox(height: 14),
+                  const Text('Tap to Pay & Complete:', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: ShadcnColors.mutedForeground)),
                   const SizedBox(height: 8),
 
+                  // 1-Tap Instant Payment Buttons
                   Row(
                     children: [
                       Expanded(
-                        child: ChoiceChip(
-                          avatar: const Icon(Icons.payments_outlined, size: 16),
-                          label: const Text('Cash'),
-                          selected: selectedMethod == 'cash',
-                          selectedColor: ShadcnColors.primary.withOpacity(0.15),
-                          onSelected: (_) => setModalState(() => selectedMethod = 'cash'),
+                        child: _buildInstantPayTile(
+                          key: const Key('one_tap_cash_settle_btn'),
+                          icon: Icons.payments_outlined,
+                          label: 'Cash',
+                          color: ShadcnColors.success,
+                          bgColor: ShadcnColors.successLight,
+                          onTap: isSettling ? null : () => settleNow('cash'),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: ChoiceChip(
-                          avatar: const Icon(Icons.qr_code, size: 16),
-                          label: const Text('UPI'),
-                          selected: selectedMethod == 'upi',
-                          selectedColor: ShadcnColors.primary.withOpacity(0.15),
-                          onSelected: (_) => setModalState(() => selectedMethod = 'upi'),
+                        child: _buildInstantPayTile(
+                          key: const Key('one_tap_upi_settle_btn'),
+                          icon: Icons.qr_code_2,
+                          label: 'UPI',
+                          color: ShadcnColors.primary,
+                          bgColor: ShadcnColors.primary.withOpacity(0.08),
+                          onTap: isSettling ? null : () => settleNow('upi'),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
-                        child: ChoiceChip(
-                          avatar: const Icon(Icons.credit_card, size: 16),
-                          label: const Text('Card'),
-                          selected: selectedMethod == 'card',
-                          selectedColor: ShadcnColors.primary.withOpacity(0.15),
-                          onSelected: (_) => setModalState(() => selectedMethod = 'card'),
+                        child: _buildInstantPayTile(
+                          key: const Key('one_tap_card_settle_btn'),
+                          icon: Icons.credit_card,
+                          label: 'Card',
+                          color: ShadcnColors.foreground,
+                          bgColor: ShadcnColors.secondary,
+                          onTap: isSettling ? null : () => settleNow('card'),
                         ),
                       ),
                     ],
                   ),
 
-                  if (selectedMethod == 'cash' && !isSplit) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [100, 200, 500, 2000].map((amt) {
-                        return Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: ActionChip(
-                            label: Text('₹$amt', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
-                            onPressed: () {
-                              setModalState(() {
-                                tenderCashController.text = amt.toString();
-                              });
-                            },
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: ShadcnColors.background,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: ShadcnColors.border),
-                      ),
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => setModalState(() => showAdvanced = !showAdvanced),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('Change Due to Guest:', style: TextStyle(fontSize: 12, color: ShadcnColors.mutedForeground)),
-                          Text('₹${changeDue.toStringAsFixed(2)}', style: ShadcnTypography.bodySemibold.copyWith(color: ShadcnColors.primary)),
+                          Icon(showAdvanced ? Icons.expand_less : Icons.tune, size: 15, color: ShadcnColors.mutedForeground),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              showAdvanced ? 'Hide Split / Change' : 'Split / Change',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ShadcnColors.mutedForeground),
+                            ),
+                          ),
                         ],
                       ),
                     ),
-                  ],
-
-                  const SizedBox(height: 16),
-
-                  ShadcnButton(
-                    key: const Key('confirm_table_settle_btn'),
-                    text: isSettling ? 'Posting Bill...' : 'Confirm Settlement ($totalFormatted)',
-                    isLoading: isSettling,
-                    isFullWidth: true,
-                    size: ShadcnButtonSize.lg,
-                    onPressed: isSettling
-                        ? null
-                        : () async {
-                            setModalState(() => isSettling = true);
-                            Navigator.pop(ctx);
-                            await _executeSettleOrder(currentTable, paymentMethod: selectedMethod);
-                          },
                   ),
+
+                  if (showAdvanced) ...[
+                    const Divider(height: 16, color: ShadcnColors.border),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: !isSplit ? ShadcnColors.secondary : Colors.transparent,
+                              side: BorderSide(color: !isSplit ? ShadcnColors.primary : ShadcnColors.border),
+                            ),
+                            onPressed: () => setModalState(() => isSplit = false),
+                            child: const Text('Single Bill', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              backgroundColor: isSplit ? ShadcnColors.secondary : Colors.transparent,
+                              side: BorderSide(color: isSplit ? ShadcnColors.primary : ShadcnColors.border),
+                            ),
+                            onPressed: () => setModalState(() => isSplit = true),
+                            child: const Text('Split Equal', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (isSplit) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: ShadcnColors.background,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: ShadcnColors.border),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: splitCount > 2 ? () => setModalState(() => splitCount--) : null,
+                                ),
+                                Text('$splitCount Diners', style: ShadcnTypography.bodySemibold),
+                                IconButton(
+                                  icon: const Icon(Icons.add_circle_outline, size: 20, color: ShadcnColors.primary),
+                                  visualDensity: VisualDensity.compact,
+                                  onPressed: splitCount < 20 ? () => setModalState(() => splitCount++) : null,
+                                ),
+                              ],
+                            ),
+                            Text(
+                              '$perPersonFormatted each',
+                              style: ShadcnTypography.bodySemibold.copyWith(color: ShadcnColors.primary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [100, 200, 500, 2000].map((amt) {
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ActionChip(
+                              label: Text('₹$amt', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                              onPressed: () {
+                                setModalState(() {
+                                  selectedMethod = 'cash';
+                                  tenderCashController.text = amt.toString();
+                                });
+                              },
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: ShadcnColors.background,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: ShadcnColors.border),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text('Change Due to Guest:', style: TextStyle(fontSize: 12, color: ShadcnColors.mutedForeground)),
+                            Text('₹${changeDue.toStringAsFixed(2)}', style: ShadcnTypography.bodySemibold.copyWith(color: ShadcnColors.primary)),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    ShadcnButton(
+                      key: const Key('confirm_table_settle_btn'),
+                      text: isSettling ? 'Posting Bill...' : 'Complete Payment ($totalFormatted)',
+                      isLoading: isSettling,
+                      isFullWidth: true,
+                      size: ShadcnButtonSize.lg,
+                      onPressed: isSettling ? null : () => settleNow(selectedMethod),
+                    ),
+                  ],
                 ],
               ),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildInstantPayTile({
+    Key? key,
+    required IconData icon,
+    required String label,
+    required Color color,
+    required Color bgColor,
+    required VoidCallback? onTap,
+  }) {
+    return InkWell(
+      key: key,
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 24, color: color),
+            const SizedBox(height: 6),
+            Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -992,19 +1059,12 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (currentTable.activeOrderLines.isNotEmpty) ...[
-                      IconButton(
-                        key: const Key('header_print_kot_btn'),
-                        tooltip: 'Print KOT Ticket',
-                        icon: const Icon(Icons.print, color: ShadcnColors.primary),
-                        onPressed: () => _handlePrintKotOnly(currentTable),
-                      ),
+                    if (currentTable.activeOrderLines.isNotEmpty)
                       IconButton(
                         tooltip: 'Transfer Table',
                         icon: const Icon(Icons.swap_horiz, color: ShadcnColors.primary),
                         onPressed: () => _showTransferTableDialog(currentTable),
                       ),
-                    ],
                     IconButton(
                       icon: const Icon(Icons.close, size: 20),
                       onPressed: () => Navigator.pop(context),
@@ -1164,23 +1224,24 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  if (currentTable.hasNewItems)
+                  if (currentTable.hasNewItems) ...[
                     ShadcnButton(
                       key: const Key('quick_confirm_order_btn'),
-                      text: _isPlacingOrder ? 'Placing...' : 'Place Order (${currentTable.newItemsCount})',
-                      leadingIcon: const Icon(Icons.local_fire_department, size: 16),
+                      text: _isPlacingOrder ? '...' : 'Place',
+                      variant: ShadcnButtonVariant.outline,
                       size: ShadcnButtonSize.sm,
                       isLoading: _isPlacingOrder,
                       onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
-                    )
-                  else
-                    ShadcnButton(
-                      key: const Key('quick_settle_bill_btn'),
-                      text: 'Settle Bill',
-                      leadingIcon: const Icon(Icons.check_circle_outline, size: 16),
-                      size: ShadcnButtonSize.sm,
-                      onPressed: () => _showSettlementModal(currentTable),
                     ),
+                    const SizedBox(width: 6),
+                  ],
+                  ShadcnButton(
+                    key: const Key('quick_settle_bill_btn'),
+                    text: 'Pay',
+                    leadingIcon: const Icon(Icons.payments_outlined, size: 15),
+                    size: ShadcnButtonSize.sm,
+                    onPressed: () => _showSettlementModal(currentTable),
+                  ),
                 ],
               ),
             ),
@@ -1556,156 +1617,100 @@ class _TableOrderSheetState extends ConsumerState<TableOrderSheet> {
                 ),
         ),
 
-        // Action Buttons Bottom Bar
+        // Clean 2-Row Action Bottom Bar
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
           decoration: const BoxDecoration(
             color: ShadcnColors.surface,
             border: Border(top: BorderSide(color: ShadcnColors.border)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Builder(
+            builder: (context) {
+              final effectivePaisa = ref.watch(restaurantProvider).isGstEnabled
+                  ? currentTable.runningTotalPaisa
+                  : currentTable.subtotalPaisa;
+              final totalLabel = '₹${(effectivePaisa / 100).toStringAsFixed(0)}';
+              final totalExact = '₹${(effectivePaisa / 100).toStringAsFixed(2)}';
+              final hasItems = currentTable.activeOrderLines.isNotEmpty;
+
+              return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('Order Subtotal:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-                  Flexible(
-                    child: Text(
-                      '₹${(((ref.watch(restaurantProvider).isGstEnabled ? currentTable.runningTotalPaisa : currentTable.subtotalPaisa) / 100)).toStringAsFixed(2)}',
-                      style: ShadcnTypography.currencyLarge.copyWith(color: ShadcnColors.primary),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              // 1-Tap Quick Pay Strip (completes order in 1 tap without modal or forced print)
-              if (currentTable.activeOrderLines.isNotEmpty) ...[
-                Builder(builder: (context) {
-                  final totalStr = '₹${(((ref.watch(restaurantProvider).isGstEnabled ? currentTable.runningTotalPaisa : currentTable.subtotalPaisa) / 100)).toStringAsFixed(0)}';
-                  return Row(
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: InkWell(
-                          key: const Key('one_tap_cash_settle_btn'),
-                          onTap: () => _executeSettleOrder(currentTable, paymentMethod: 'cash'),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
-                            decoration: BoxDecoration(
-                              color: ShadcnColors.successLight,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: ShadcnColors.success.withOpacity(0.35)),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.bolt, size: 13, color: ShadcnColors.success),
-                                const SizedBox(width: 3),
-                                Flexible(
-                                  child: Text(
-                                    'Cash $totalStr',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: ShadcnColors.success),
-                                  ),
-                                ),
-                              ],
-                            ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Total', style: TextStyle(fontSize: 11, color: ShadcnColors.mutedForeground, fontWeight: FontWeight.w600)),
+                          Text(
+                            totalExact,
+                            style: ShadcnTypography.currencyLarge.copyWith(color: ShadcnColors.primary),
                           ),
-                        ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: InkWell(
-                          key: const Key('one_tap_upi_settle_btn'),
-                          onTap: () => _executeSettleOrder(currentTable, paymentMethod: 'upi'),
-                          borderRadius: BorderRadius.circular(8),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
-                            decoration: BoxDecoration(
-                              color: ShadcnColors.primary.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: ShadcnColors.primary.withOpacity(0.35)),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const Key('print_bill_btn'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              minimumSize: const Size(0, 34),
+                              side: const BorderSide(color: ShadcnColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const Icon(Icons.qr_code, size: 13, color: ShadcnColors.primary),
-                                const SizedBox(width: 3),
-                                Flexible(
-                                  child: Text(
-                                    'UPI $totalStr',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: ShadcnColors.primary),
-                                  ),
-                                ),
-                              ],
-                            ),
+                            onPressed: (!hasItems || _isPrintingBill) ? null : () => _handlePrintBillAndSettle(currentTable),
+                            icon: const Icon(Icons.receipt_long, size: 14),
+                            label: Text(_isPrintingBill ? '...' : 'Bill', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          OutlinedButton.icon(
+                            key: const Key('print_kot_btn'),
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              minimumSize: const Size(0, 34),
+                              side: const BorderSide(color: ShadcnColors.border),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                            ),
+                            onPressed: (!hasItems || _isPrintingBill) ? null : () => _handlePrintKotOnly(currentTable),
+                            icon: const Icon(Icons.print, size: 14),
+                            label: Text(_isPrintingBill ? '...' : 'KOT', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                          ),
+                        ],
                       ),
                     ],
-                  );
-                }),
-                const SizedBox(height: 8),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: currentTable.hasNewItems
-                        ? ShadcnButton(
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      if (currentTable.hasNewItems) ...[
+                        Expanded(
+                          child: ShadcnButton(
                             key: const Key('confirm_order_btn'),
-                            text: _isPlacingOrder ? 'Placing...' : 'Place Order (${currentTable.newItemsCount})',
-                            variant: ShadcnButtonVariant.primary,
+                            text: _isPlacingOrder ? 'Placing...' : 'Place Order',
+                            variant: ShadcnButtonVariant.outline,
                             leadingIcon: const Icon(Icons.local_fire_department, size: 16),
                             isLoading: _isPlacingOrder,
                             onPressed: _isPlacingOrder ? null : () => _handleConfirmOrder(currentTable),
-                          )
-                        : ShadcnButton(
-                            key: const Key('settle_table_btn'),
-                            text: 'Settle Bill',
-                            variant: ShadcnButtonVariant.primary,
-                            leadingIcon: const Icon(Icons.check_circle_outline, size: 16),
-                            onPressed: currentTable.activeOrderLines.isEmpty
-                                ? null
-                                : () => _showSettlementModal(currentTable),
                           ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 3,
-                    child: ShadcnButton(
-                      key: const Key('print_bill_btn'),
-                      text: _isPrintingBill ? '...' : 'Bill',
-                      variant: ShadcnButtonVariant.outline,
-                      leadingIcon: const Icon(Icons.receipt_long, size: 14),
-                      isLoading: _isPrintingBill,
-                      onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
-                          ? null
-                          : () => _handlePrintBillAndSettle(currentTable),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 3,
-                    child: ShadcnButton(
-                      key: const Key('print_kot_btn'),
-                      text: _isPrintingBill ? '...' : 'KOT',
-                      variant: ShadcnButtonVariant.outline,
-                      leadingIcon: const Icon(Icons.print, size: 14),
-                      isLoading: _isPrintingBill,
-                      onPressed: (currentTable.activeOrderLines.isEmpty || _isPrintingBill)
-                          ? null
-                          : () => _handlePrintKotOnly(currentTable),
-                    ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: ShadcnButton(
+                          key: const Key('settle_table_btn'),
+                          text: hasItems ? 'Pay $totalLabel' : 'Pay',
+                          variant: ShadcnButtonVariant.primary,
+                          leadingIcon: const Icon(Icons.payments_outlined, size: 16),
+                          onPressed: !hasItems ? null : () => _showSettlementModal(currentTable),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       ],
