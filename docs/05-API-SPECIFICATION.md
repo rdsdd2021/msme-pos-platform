@@ -367,3 +367,25 @@ Every Super Admin endpoint requires a separate platform permission and audit ent
 - Do not expose raw database errors.
 - Add request IDs and structured logs.
 - Write contract tests for critical endpoints.
+
+## 16. Restaurant, Analytics & Custom Settings
+
+### Restaurant & Dining (`/tenants/{tenantId}/restaurant`)
+- `GET /tenants/{tenantId}/restaurant/tables?branchId=&section=` — list active tables and active orders (auto-seeds defaults only if `hasDiningTables !== false` and `tablesInitialized !== true`).
+- `POST /tenants/{tenantId}/restaurant/tables?branchId=` — create a dining table (`tableNumber`, `tableName`, `section`, `seatingCapacity`).
+- `PATCH /tenants/{tenantId}/restaurant/tables/{tableId}?branchId=` — update table number, name, section, capacity, or status.
+- `DELETE /tenants/{tenantId}/restaurant/tables/{tableId}?branchId=` — deactivate a vacant table (blocked if active order exists; sets `tablesInitialized: true`).
+- `POST /tenants/{tenantId}/restaurant/orders?branchId=` — create a dine-in or takeaway (`tableId: null`) order.
+- `POST /tenants/{tenantId}/restaurant/kots?branchId=` — dispatch a KOT ticket to KDS.
+- `POST /tenants/{tenantId}/restaurant/settle?branchId=` — settle active order into a posted sale invoice and vacate table.
+- `GET /tenants/{tenantId}/restaurant/settings?branchId=` & `PATCH /tenants/{tenantId}/restaurant/settings?branchId=` — manage `enableGst`, `hasDiningTables`, `defaultGstPercent`, `autoPrintKotOnFire`, `autoPrintBillOnSettle`, and synced receipt profile (`storeName`, `storeTagline`, `storePhone`, `storeGstin`, `storeFssai`, `storeAddress`, `receiptFooterLine1`, `receiptFooterLine2`, `upiId`).
+- `POST /tenants/{tenantId}/restaurant/ai-menu/parse` & `POST /tenants/{tenantId}/restaurant/ai-menu/import` — AI menu extraction & bulk import.
+
+### Catalog Categories (`/tenants/{tenantId}/catalog/categories`)
+- `GET /tenants/{tenantId}/catalog/categories`
+- `POST /tenants/{tenantId}/catalog/categories`
+- `PATCH /tenants/{tenantId}/catalog/categories/{categoryId}` — rename/reorder category.
+- `DELETE /tenants/{tenantId}/catalog/categories/{categoryId}` — delete/deactivate category.
+
+### Analytics (`/tenants/{tenantId}/reports/analytics`)
+- `GET /tenants/{tenantId}/reports/analytics?period=day|week|month&branchId=` — returns period totals, time-series breakdown (`timeline`), top products (`byProduct`), category breakdown (`byCategory`), table/takeaway performance (`byTable`), and payment tender mix (`byPaymentMethod`).

@@ -139,3 +139,11 @@ Test:
 ## 12. Important product boundary
 
 Offline means a device can continue using previously synchronised reference data and its own local transaction history. It does not mean every device instantly knows about another offline device's sales. The UI must communicate this limitation honestly.
+
+## 11. Incremental Restaurant Pulls, SSE Debouncing & Line Deduplication
+
+- **Incremental `sync/pull` Filtering**: On incremental syncs (`cursorDate > 0`), the backend filters `restaurantTables` and `activeOrders` by `updatedAt > cursorDate` so idle pulls return empty delta arrays and do not trigger redundant UI refreshes.
+- **SSE Coalescing & Cooldown**:
+  - Web (`useRealtimeEvents`) debounces burst SSE callbacks by `400ms` per event type and keeps background polling as a slow fallback (`30s–45s`) when SSE is connected.
+  - Mobile (`RealtimeSyncService`) debounces burst SSE events by `1500ms`, runs background auto-sync silently every `20s`, and skips echo syncs within `3s` of a completed sync when the outbox is empty.
+- **Invoice Line & Payment Deduplication**: When `sync_worker.dart` ingests a pulled invoice (`invId`), existing `localInvoiceLines` and `localPayments` for that `invId` are cleared before inserting server rows so client-vs-server line UUID differences never duplicate items in Order History.

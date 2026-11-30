@@ -126,3 +126,13 @@ Many drawers connect to the printer's RJ11/RJ12 kick port and require an ESC/POS
 - allow reprint with clear duplicate-copy label if configured
 
 A reprint must reference the original invoice and must not post another sale.
+
+## 7. Manual-Only Printing, Single-Print Locks & Custom Receipt Formatting
+
+- **Explicit Tap Only**: Placing an order (`Place Order`) and completing settlement (`Confirm Settlement`) do **not** trigger automatic printing (`autoPrintKotOnFire: false`, `autoPrintBillOnSettle: false`). Thermal printing occurs strictly when the user explicitly taps **KOT Slip**, **Print Bill**, **Re-Print Bill**, or **Print Receipt**.
+- **Duplicate Print Protection**:
+  - `PrinterService.printReceipt` deduplicates using stable document identity (`invoiceId`, `paymentMethod`, line count, `grandTotalPaisa`, and ESC/POS byte length) with a 3s cooldown (1.5s for explicit reprints).
+  - Mobile and web print buttons disable and show loading state (`_isPrintingBill` / `isPrintingRef` 1.5s lock) while a print job is active.
+  - Android `MainActivity.kt` serializes `socket.outputStream.write` + `flush()` with `btWriteLock`.
+- **Clean KOT Layout**: KOT slips print only the KOT number, table/takeaway label, timestamp, and `QTY  ITEM` lines (no prices, taxes, or store clutter).
+- **Customizable Header & Footer**: Store name, tagline, phone, GSTIN (optional), FSSAI, address, UPI ID, and 2 bill footer lines are editable from both Mobile (**Store & Branch Settings**) and Web (**Settings → Receipt Designer**) and synced via `restaurant/settings` with zero hardcoded dummy store defaults.

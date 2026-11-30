@@ -133,3 +133,20 @@ Assistt POS automatically snapshots HSN codes and calculates intra-state (CGST +
 - **Support Email**: support@assistt.in
 - **Operating Hours**: Monday – Saturday, 8:00 AM – 10:00 PM IST
 
+
+---
+
+## 9. Restaurant, Cafe & Takeaway Operations
+
+### A. Store, GST & Bill Customization (Mobile & Web)
+- Open **Bill Setup / Store & Branch Settings** (top-right profile menu or Tables action bar on Mobile; **Settings → Receipt Designer** on Web).
+- Customize **Store / Cafe Name**, **Tagline**, **Phone Number**, **GSTIN** (leave blank if unregistered), **FSSAI**, **Address**, **UPI ID**, and **Bill Footer Line 1 & Line 2**.
+- Toggle **Charge Restaurant GST** ON (`5%`) or OFF (`0%`) — changes sync immediately across mobile and web.
+
+### B. Table Management & No-Tables Takeaway Mode
+- **Dining Tables Enabled ON**: Use **+ Add Table** (pinned on the Tables bar) to add tables, or tap **`⋮`** on any table card to **Edit** or **Delete** vacant tables.
+- **Dining Tables Enabled OFF (Takeaway / Counter Mode)**: Turn OFF **Dining Tables Enabled** in **Store & Branch Settings** (or **Restaurant Settings** on Web) for cloud kitchens, bakeries, or takeaway-only counters. Tap **New Takeaway** to create token orders (`Token #1`, `Token #2`, …) with full KOT, Bill Print, and Settlement support.
+
+### C. Explicit Print Controls & Day/Week/Month Analytics
+- **Print Only When Tapped**: Tap **Place Order** to send KOTs to KDS without printing; tap **KOT Slip** or **Print Bill** only when a paper slip is needed.
+- **Analytics**: View **Day / Week / Month** revenue, product-wise, category-wise, table-wise, and payment-tender analytics in the **Analytics** tab on both Web and Mobile.
